@@ -20,9 +20,13 @@ export function generateCode(): string {
   return Array.from({ length: 5 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
 }
 
-function sanitize(str: string): string {
-  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
-            .replace(/"/g,'&quot;').replace(/'/g,'&#x27;');
+function sanitizeAndLinkify(str: string): string {
+  const sanitized = str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+                       .replace(/"/g,'&quot;').replace(/'/g,'&#x27;');
+  const urlRegex = /(https?:\/\/[^\s]+)/g;
+  return sanitized.replace(urlRegex, (url) => {
+    return `<a href="${url}" target="_blank" rel="noopener noreferrer" style="text-decoration: underline; text-underline-offset: 2px;">${url}</a>`;
+  });
 }
 
 export async function createRoom(uid: string, pin?: string): Promise<string> {
@@ -61,7 +65,7 @@ export async function joinRoom(code: string, uid: string, customName?: string): 
 
   let guestName: string;
   if (customName?.trim()) {
-    guestName = sanitize(customName.trim()).slice(0, 20);
+    guestName = sanitizeAndLinkify(customName.trim()).slice(0, 20);
   } else {
     const nums = new Set(Object.values(existing).map(n => parseInt(n.replace('Guest ', ''))));
     let n = 1; while (nums.has(n)) n++;
@@ -76,7 +80,7 @@ export async function joinRoom(code: string, uid: string, customName?: string): 
 }
 
 export async function changeName(code: string, uid: string, oldName: string, newName: string): Promise<string> {
-  const cleanName = sanitize(newName.trim()).slice(0, 20);
+  const cleanName = sanitizeAndLinkify(newName.trim()).slice(0, 20);
   if (!cleanName || cleanName === oldName) return oldName;
 
   const myRef = ref(db, `rooms/${code}/presence/${uid}`);
@@ -95,7 +99,7 @@ export async function leaveRoom(code: string, uid: string, guestName: string): P
 }
 
 export async function sendMessage(code: string, uid: string, name: string, text: string): Promise<void> {
-  const clean = sanitize(text.trim());
+  const clean = sanitizeAndLinkify(text.trim());
   if (!clean) return;
   await push(ref(db, `rooms/${code}/messages`), { uid, name, text: clean, timestamp: serverTimestamp() });
   await set(ref(db, `rooms/${code}/lastActivity`), serverTimestamp());
